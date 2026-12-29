@@ -1,16 +1,19 @@
 // HTTP client for the real backend (Staff_Portal_Backend, Node/Express under /api/v1).
-// Used when app-config.json sets "apiBaseUrl"; otherwise the in-browser mock (../api.ts) stays in charge.
+// Used when app-config.json "apiBaseUrl" or VITE_API_BASE_URL (.env) is set; otherwise the in-browser mock (../api.ts) stays in charge.
 //
-// - Cookies carry the session (credentials: 'include'); the backend is on another origin in development.
+// - Cookies carry the session: the cookie is httpOnly and set by the backend; fetch sends it per VITE_API_CREDENTIALS (default 'include').
 // - Every POST sends the CSRF token (X-CSRF-Token) from GET /auth/csrf; one automatic retry on CSRF_FAILED.
 // - Errors come back as { code, message, fields?, details? } and are thrown as the same ApiError the screens already handle.
 import { ApiError } from '../core';
+
+/** VITE_API_CREDENTIALS (.env): "same-origin" for an API on the app's own domain; anything else → "include" (needed cross-origin). */
+const credentials: RequestCredentials = import.meta.env.VITE_API_CREDENTIALS === 'same-origin' ? 'same-origin' : 'include';
 
 let baseUrl = '';
 let csrfToken: string | null = null;
 let onUnauthenticated: (() => void) | null = null;
 
-/** apiBaseUrl from app-config.json, e.g. "http://localhost:4000/api/v1" (a trailing slash is ignored). */
+/** apiBaseUrl (app-config.json, else VITE_API_BASE_URL in .env), e.g. "http://localhost:4000/api/v1" (a trailing slash is ignored). */
 export function configureHttp(apiBaseUrl: string, opts: { onUnauthenticated?: () => void } = {}) {
   baseUrl = apiBaseUrl.replace(/\/+$/, '');
   if (!/\/api\/v\d+$/.test(baseUrl)) baseUrl += '/api/v1';
@@ -37,13 +40,13 @@ const qs = (q?: Query) => {
 };
 
 async function raw<T>(method: string, path: string, body?: unknown, query?: Query, retried = false): Promise<T> {
-  if (!baseUrl) throw new ApiError('NOT_CONFIGURED', 'The staff API address is not configured (app-config.json apiBaseUrl).', 500);
+  if (!baseUrl) throw new ApiError('NOT_CONFIGURED', 'The staff API address is not configured (VITE_API_BASE_URL in .env, or apiBaseUrl in app-config.json).', 500);
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (method !== 'GET' && csrfToken) headers['X-CSRF-Token'] = csrfToken;
   let res: Response;
   try {
-    res = await fetch(`${baseUrl}${path}${qs(query)}`, { method, headers, credentials: 'include', body: body === undefined ? undefined : JSON.stringify(body) });
+    res = await fetch(`${baseUrl}${path}${qs(query)}`, { method, headers, credentials, body: body === undefined ? undefined : JSON.stringify(body) });
   } catch {
     throw new ApiError('NETWORK', 'Cannot reach the staff service. Check your connection and try again.', 0);
   }
@@ -92,7 +95,7 @@ export async function uploadFile(fileOrName: File | string | undefined, purpose:
   const p = await post<{ fileId: string; uploadUrl: string; method?: string }>('/files', { purpose, fileName: f.name, contentType, sizeBytes: f.size });
   let put: Response;
   try {
-    put = await fetch(`${baseUrl}${p.uploadUrl}`, { method: p.method || 'PUT', headers: { 'Content-Type': contentType, ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}) }, body: f, credentials: 'include' });
+    put = await fetch(`${baseUrl}${p.uploadUrl}`, { method: p.method || 'PUT', headers: { 'Content-Type': contentType, ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}) }, body: f, credentials });
   } catch {
     throw new ApiError('NETWORK', 'The file upload did not finish. Check your connection and try again.', 0);
   }
@@ -109,7 +112,7 @@ export async function downloadUrl(fileId: string) { return (await get<{ download
 
 /** Fetch a non-JSON download (e.g. SOA CSV) as a Blob with the cookies. */
 export async function getBlob(path: string, query?: Query): Promise<Blob> {
-  const res = await fetch(`${baseUrl}${path}${qs(query)}`, { credentials: 'include' });
+  const res = await fetch(`${baseUrl}${path}${qs(query)}`, { credentials });
   if (!res.ok) {
     const e = await res.json().catch(() => ({})) as { code?: string; message?: string };
     throw new ApiError(e.code ?? `HTTP_${res.status}`, e.message ?? 'Download failed.', res.status);

@@ -14,9 +14,13 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: (n, err) => n < 1 && !(err as { status?: number }).status, refetchOnWindowFocus: false } },
 });
 
-// app-config.json "apiBaseUrl" set → every staff call goes to the real backend (Staff_Portal_Backend); empty → in-browser mock.
+// API address: "apiBaseUrl" in app-config.json when present (changeable after deploy), else VITE_API_BASE_URL from .env.
+// Set → every staff call goes to the real backend (Staff_Portal_Backend); empty → in-browser mock.
 void loadAppConfig()
-  .then(async (cfg) => { if (cfg.apiBaseUrl) await enableRemote(cfg.apiBaseUrl).catch((e) => console.error('Staff API not reachable', e)); })
+  .then(async (cfg) => {
+    const apiBaseUrl = (cfg.apiBaseUrl ?? import.meta.env.VITE_API_BASE_URL ?? '').trim();
+    if (apiBaseUrl) await enableRemote(apiBaseUrl).catch((e) => console.error('Staff API not reachable', e));
+  })
   .finally(() => createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>

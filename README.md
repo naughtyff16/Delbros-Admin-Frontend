@@ -10,7 +10,8 @@ Standalone project (split from the former `frontend` monorepo on 25-Oct-2026). I
 | `src/lib/ui` | Shared screen components (forms, tables, calendar, print preview…) and the theme |
 | `src/lib/shared` | Types, formats, settings, business calculations, change log |
 | `src/lib/api-client` | In-browser mock API and sample data (stored in the browser's local storage) |
-| `public/app-config.json` | Runtime settings (portal / staff links, `showDemoLogins`, `showChangeLog`) — editable after deploy |
+| `.env.example` | Template for `.env` (git-ignored): staff API URL (`VITE_API_BASE_URL`), cookie mode (`VITE_API_CREDENTIALS`), dev proxy target (`API_TARGET`, default http://localhost:4100), ports, source maps. `VITE_*` values are public — never put secrets here; the session cookie is httpOnly and configured on Admin-Backend |
+| `public/app-config.json` | Runtime settings (portal / staff links, `showDemoLogins`, `showChangeLog`, optional `apiBaseUrl` that overrides `.env` without a rebuild) — editable after deploy |
 
 The `src/lib` folders are also present in the portal project. A fix to shared code must be made in both projects.
 

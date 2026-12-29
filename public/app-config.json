@@ -2,7 +2,6 @@
   "appName": "Delbros Leasing — Staff",
   "portalUrl": "",
   "staffUrl": "",
-  "apiBaseUrl": "/api/v1",
   "showDemoLogins": true,
   "showChangeLog": true
 }
